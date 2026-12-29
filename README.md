@@ -132,6 +132,35 @@ correctly.
   local rows (the demo seed is the same either way, and it's meant to be
   cleared).
 
+## Foundation build (December 2026)
+
+This branch adds a first-pass personal workflow foundation while keeping the
+existing app and data model intact.
+
+- Calendar month cells use smaller, more flexible sizing on narrow screens.
+- Settings now includes clearly labeled provider connection placeholders for
+  Google, Apple, and Microsoft; per-calendar permission preference controls;
+  browser notification permission; a focus-session default; and online/offline
+  status.
+- Provider integrations are intentionally not connected. OAuth credentials,
+  provider-specific APIs, push subscription storage, and a scheduled sender
+  still need to be configured.
+- The app remains personal-first. Supabase row-level security remains the
+  account boundary; do not expose service-role credentials in the client.
+- Offline app-shell support remains in place. Durable offline cloud writes,
+  conflict resolution, and verified local-to-cloud migration are not claimed
+  as complete. Keep the browser's existing local data until a migration has
+  been designed and verified.
+
+### Build and package
+
+Run `npm ci`, `npm run typecheck`, and `npm run build`. The
+`.github/workflows/package.yml` workflow runs a production build and uploads
+a clean source ZIP as a GitHub Actions artifact named `northstar-foundation`.
+The archive excludes Git internals, dependencies, build output, logs, and
+environment files. Add your own `.env.local` after extracting; never include
+real credentials in an archive or commit.
+
 ## Costs
 
 - Supabase free tier: comfortably covers a single user (500 MB database,
