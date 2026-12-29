@@ -1537,11 +1537,11 @@ function CalendarView({ ctx }: { ctx: AppCtx }) {
                   key={d} type="button" onClick={() => setSelected(d)}
                   aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}${isToday ? ", today" : ""}${marks.length ? ", has entries" : ""}`}
                   aria-pressed={isSelected}
-                  className="flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[12px] py-1"
+                  className="flex min-h-[40px] sm:min-h-[52px] flex-col items-center justify-center gap-0.5 sm:gap-1 rounded-[10px] sm:rounded-[12px] py-1"
                   style={isSelected ? { background: "var(--surface-2)" } : undefined}
                 >
                   <span
-                    className="grid h-8 w-8 place-items-center rounded-full text-sm"
+                    className="grid h-7 w-7 sm:h-8 sm:w-8 place-items-center rounded-full text-xs sm:text-sm"
                     style={{
                       background: isToday ? "var(--accent)" : "transparent",
                       color: isToday ? "var(--on-accent)" : inMonth ? "var(--text)" : "var(--faint)",
@@ -1844,6 +1844,110 @@ function JournalView({ ctx }: { ctx: AppCtx }) {
   );
 }
 
+// --- Foundation controls ------------------------------------------------------
+// Provider and notification controls are intentionally honest scaffolds: no
+// third-party API is called until credentials and OAuth setup are configured.
+function FoundationSettings() {
+  const [notifications, setNotifications] = useState<NotificationPermission | "unsupported">(
+    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
+  );
+  const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const [calendarAccess, setCalendarAccess] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("northstar:calendar-access-v1") || "{}") as Record<string, boolean>; }
+    catch { return {}; }
+  });
+  const [focusMinutes, setFocusMinutes] = useState(() => {
+    const n = Number(localStorage.getItem("northstar:focus-minutes-v1") || 25);
+    return Number.isFinite(n) && n >= 5 && n <= 90 ? n : 25;
+  });
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
+  const toggleAccess = (key: string) => {
+    const next = { ...calendarAccess, [key]: !calendarAccess[key] };
+    setCalendarAccess(next);
+    localStorage.setItem("northstar:calendar-access-v1", JSON.stringify(next));
+  };
+  const requestNotifications = async () => {
+    if (!("Notification" in window)) { setNotifications("unsupported"); return; }
+    setNotifications(await Notification.requestPermission());
+  };
+  return (
+    <section aria-label="Northstar foundation" className="mb-9">
+      <SectionHead title="Personal workflow" aside="local preferences" />
+      <div className="space-y-5">
+        <div>
+          <p className="text-sm font-semibold text-[var(--text)]">Calendar providers</p>
+          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+            Connection slots are prepared for Google, Apple, and Microsoft. They are not connected yet;
+            provider sign-in and two-way event sync require their respective API credentials.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {["Google Calendar", "Apple Calendar", "Microsoft Outlook"].map((provider) => (
+              <div key={provider} className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3">
+                <p className="text-sm font-semibold text-[var(--text)]">{provider}</p>
+                <p className="mt-1 text-xs text-[var(--faint)]">Not connected</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 rounded-[12px] bg-[var(--surface-2)] p-3">
+            <p className="text-xs font-semibold tracking-wide text-[var(--dim)] uppercase">Access model</p>
+            <p className="mt-1 text-sm text-[var(--text)]">Read, create, edit, and delete permissions will be selectable per calendar when provider APIs are configured.</p>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+              {["Read events", "Create events", "Edit events", "Delete events"].map((scope) => (
+                <label key={scope} className="flex items-center gap-2 text-xs text-[var(--dim)]">
+                  <input type="checkbox" checked={calendarAccess[scope] ?? (scope === "Read events")}
+                    onChange={() => toggleAccess(scope)} /> {scope}
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-[var(--border)] pt-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[var(--text)]">Notifications</p>
+              <p className="mt-1 text-sm text-[var(--dim)]">Browser permission: <strong className="text-[var(--text)]">{notifications}</strong></p>
+              <p className="mt-1 text-xs text-[var(--faint)]">Permission is only a browser setting. Scheduled push delivery is not wired yet.</p>
+            </div>
+            <button type="button" disabled={notifications === "granted" || notifications === "unsupported"}
+              onClick={requestNotifications}
+              className="shrink-0 rounded-full border border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text)] disabled:opacity-50">
+              {notifications === "granted" ? "Enabled" : "Allow"}
+            </button>
+          </div>
+        </div>
+        <div className="border-t border-[var(--border)] pt-4">
+          <p className="text-sm font-semibold text-[var(--text)]">Focus session</p>
+          <p className="mt-1 text-sm text-[var(--dim)]">Choose a gentle default session length. The timer experience can use this setting without enforcing streaks or penalties.</p>
+          <div className="mt-2 flex items-center gap-3">
+            <select aria-label="Default focus session length" className={inputCls + " max-w-[150px]"}
+              value={focusMinutes} onChange={(e) => {
+                const value = Number(e.target.value); setFocusMinutes(value);
+                localStorage.setItem("northstar:focus-minutes-v1", String(value));
+              }}>
+              {[15, 20, 25, 30, 45, 60].map((n) => <option key={n} value={n}>{n} minutes</option>)}
+            </select>
+            <span className="text-xs text-[var(--faint)]">Saved on this device</span>
+          </div>
+        </div>
+        <div className="border-t border-[var(--border)] pt-4">
+          <p className="text-sm font-semibold text-[var(--text)]">Connection status</p>
+          <p className="mt-1 text-sm text-[var(--dim)]">
+            <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: online ? "var(--cat-forest)" : "var(--warn)" }} />
+            {online ? "This device is online." : "Offline — cloud changes cannot sync right now."}
+          </p>
+          <p className="mt-1 text-xs text-[var(--faint)]">The app shell is available offline; a durable cloud write queue and conflict recovery are still to be added.</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // --- Settings & about ---------------------------------------------------------------
 
 function SettingsView({ ctx }: { ctx: AppCtx }) {
@@ -1927,6 +2031,8 @@ function SettingsView({ ctx }: { ctx: AppCtx }) {
           </>
         )}
       </section>
+
+      <FoundationSettings />
 
       <section aria-label="Categories" className="mb-9">
         <SectionHead title="Categories" aside="they color everything">
